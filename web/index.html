@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HushBid demo</title>
+<style>
+  body { margin: 0; background: #e9e6dc; color: #1d1f1c; font: 15px/1.45 "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { border-bottom: 3px solid #1d1f1c; padding-bottom: 12px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: -0.5px; }
+  h1 small { font-weight: normal; font-size: 15px; color: #55584f; margin-left: 8px; }
+  .phase { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: #1d1f1c; color: #e9e6dc; padding: 4px 9px; }
+  .cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  section { background: #f7f5ee; border: 1px solid #b9b5a6; padding: 16px 18px; margin-bottom: 18px; }
+  h2 { margin: 0 0 10px; font-size: 17px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+  dt { color: #55584f; }
+  dd { margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  label { display: block; margin: 10px 0 3px; font-size: 13px; color: #3d403a; }
+  select, input { font: inherit; padding: 6px 8px; border: 1px solid #8d897a; background: #fff; width: 100%; box-sizing: border-box; }
+  button { font: inherit; margin: 12px 8px 0 0; padding: 7px 13px; border: 1px solid #1d1f1c; background: #d8a12b; cursor: pointer; }
+  button.plain { background: #f7f5ee; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid #cfccbf; vertical-align: top; }
+  th { font-weight: 600; color: #3d403a; }
+  td.mono, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .note { color: #55584f; font-size: 13.5px; }
+  #log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; margin: 0; max-height: 260px; overflow: auto; }
+  .result { font-size: 16px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HushBid <small>sealed-bid auction, demo ledger</small></h1>
+    <span class="phase" id="phase">Bidding</span>
+  </header>
+
+  <div class="cols">
+    <div>
+      <section>
+        <h2>Lot</h2>
+        <dl>
+          <dt>Item</dt><dd>Demo lot: studio monitor pair</dd>
+          <dt>Bond</dt><dd>0.05 tBNB, same for every bidder</dd>
+          <dt>Reserve</dt><dd>0.005 tBNB</dd>
+          <dt>Rule</dt><dd>highest bid wins, pays its own bid</dd>
+        </dl>
+        <p class="note">This page runs the same rules as <span class="mono">contracts/HushBid.sol</span> in the browser. On chain the bid amounts are FHE ciphertexts; here each bid is sealed with AES-GCM and a SHA-256 commitment so you can see what an observer would see.</p>
+      </section>
+
+      <section>
+        <h2>Place a bid</h2>
+        <label for="who">Bidder</label>
+        <select id="who">
+          <option>alice</option>
+          <option>bob</option>
+          <option>carol</option>
+          <option>dave</option>
+        </select>
+        <label for="amount">Bid in tBNB</label>
+        <input id="amount" type="number" step="0.001" min="0" value="0.020">
+        <button id="bidBtn">Seal and send bid</button>
+        <button id="closeBtn" class="plain">Close bidding</button>
+        <button id="tallyBtn" class="plain" disabled>Tally and settle</button>
+        <button id="resetBtn" class="plain">Reset</button>
+      </section>
+
+      <section>
+        <h2>Result</h2>
+        <p class="result" id="result">Bidding is open.</p>
+        <table id="payouts" hidden>
+          <thead><tr><th>Account</th><th>Gets back</th><th>Why</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+
+    <div>
+      <section>
+        <h2>Public ledger</h2>
+        <table>
+          <thead><tr><th>Bidder</th><th>Bond</th><th>Sealed bid (what observers see)</th><th>Commitment</th></tr></thead>
+          <tbody id="ledger"><tr><td colspan="4" class="note">No bids yet.</td></tr></tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Log</h2>
+        <p id="log"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const BOND = 0.05;
+const RESERVE = 0.005;
+const te = new TextEncoder();
+
+let state;
+
+function fresh() {
+  state = { phase: "Bidding", bids: new Map(), order: [], result: null };
+  log("Auction opened. Bond " + BOND + " tBNB, reserve " + RESERVE + " tBNB.");
+  render();
+}
+
+function log(line) {
+  const el = document.getElementById("log");
+  el.textContent += line + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+
+function hex(buf) {
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function seal(who, amount) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, te.encode(amount.toFixed(6)));
+  const commit = await crypto.subtle.digest("SHA-256", te.encode(who + "|" + amount.toFixed(6) + "|" + hex(salt)));
+  return { sealed: hex(iv) + hex(ct), commitment: hex(commit) };
+}
+
+async function placeBid() {
+  if (state.phase !== "Bidding") return log("Bidding is closed.");
+  const who = document.getElementById("who").value;
+  const amount = Number(document.getElementById("amount").value);
+  if (!(amount >= 0)) return log("Enter a bid.");
+  const replaced = state.bids.has(who);
+  if (!replaced && state.order.length >= 8) return log("All bidder slots are taken.");
+  const s = await seal(who, amount);
+  // Same rule as the contract: a bid above the bond counts as zero, without telling anyone.
+  const counted = amount > BOND ? 0 : amount;
+  state.bids.set(who, { amount, counted, ...s });
+  if (!replaced) state.order.push(who);
+  log(who + (replaced ? " replaced their bid." : " locked the bond and sent a sealed bid.") + " Stored: " + s.sealed.slice(0, 24) + "...");
+  render();
+}
+
+function closeBidding() {
+  if (state.phase !== "Bidding") return;
+  state.phase = "Closed";
+  log("Bidding closed with " + state.order.length + " bidder(s).");
+  render();
+}
+
+function tally() {
+  if (state.phase !== "Closed") return;
+  // Walk the bids in arrival order. Strictly greater keeps the earlier bidder on ties.
+  let best = RESERVE > 0 ? RESERVE - 0.000001 : 0;
+  let winner = null;
+  for (const who of state.order) {
+    const b = state.bids.get(who);
+    log("compare " + who + ": bid stays sealed, only the encrypted comparison is computed");
+    if (b.counted > best) { best = b.counted; winner = who; }
+  }
+  if (!winner) {
+    state.phase = "Cancelled";
+    state.result = { winner: null };
+    log("No bid reached the reserve. Auction cancelled, every bond goes back.");
+  } else {
+    state.phase = "Settled";
+    state.result = { winner, price: best };
+    log("Decrypted result: winner " + winner + ", price " + best.toFixed(3) + " tBNB. Losing bids stay sealed.");
+  }
+  render();
+}
+
+function render() {
+  document.getElementById("phase").textContent = state.phase;
+  document.getElementById("bidBtn").disabled = state.phase !== "Bidding";
+  document.getElementById("closeBtn").disabled = state.phase !== "Bidding";
+  document.getElementById("tallyBtn").disabled = state.phase !== "Closed";
+
+  const rows = state.order.map(who => {
+    const b = state.bids.get(who);
+    return "<tr><td>" + who + "</td><td>" + BOND.toFixed(3) + "</td><td class=mono>" + b.sealed.slice(0, 28) + "...</td><td class=mono>" + b.commitment.slice(0, 16) + "...</td></tr>";
+  });
+  document.getElementById("ledger").innerHTML = rows.length ? rows.join("") : "<tr><td colspan=4 class=note>No bids yet.</td></tr>";
+
+  const res = document.getElementById("result");
+  const table = document.getElementById("payouts");
+  const body = table.querySelector("tbody");
+  if (state.phase === "Bidding") res.textContent = "Bidding is open.";
+  if (state.phase === "Closed") res.textContent = "Bidding closed. Run the tally.";
+  if (state.phase === "Settled" || state.phase === "Cancelled") {
+    const w = state.result.winner;
+    res.textContent = w ? "Winner: " + w + " at " + state.result.price.toFixed(3) + " tBNB." : "Cancelled: reserve not met.";
+    body.innerHTML = state.order.map(who => {
+      if (!w) return "<tr><td>" + who + "</td><td>" + BOND.toFixed(3) + "</td><td>cancelled, full bond</td></tr>";
+      if (who === w) return "<tr><td>" + who + "</td><td>" + (BOND - state.result.price).toFixed(3) + "</td><td>bond minus winning price</td></tr>";
+      return "<tr><td>" + who + "</td><td>" + BOND.toFixed(3) + "</td><td>losing bid, full bond</td></tr>";
+    }).join("") + (w ? "<tr><td>seller</td><td>" + state.result.price.toFixed(3) + "</td><td>winning price</td></tr>" : "");
+    table.hidden = false;
+  } else {
+    table.hidden = true;
+  }
+}
+
+document.getElementById("bidBtn").onclick = placeBid;
+document.getElementById("closeBtn").onclick = closeBidding;
+document.getElementById("tallyBtn").onclick = tally;
+document.getElementById("resetBtn").onclick = () => { document.getElementById("log").textContent = ""; fresh(); };
+fresh();
+</script>
+</body>
+</html>

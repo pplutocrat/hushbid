@@ -1,0 +1,13 @@
+node_modules/
+artifacts/
+cache/
+fhevmTemp/
+keys/
+**/keys/
+.env
+.env.*
+*.pem
+*.key
+coverage/
+coverage.json
+.DS_Store

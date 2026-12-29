@@ -1,0 +1,20 @@
+{
+  "name": "hushbid-bnb",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:bsc-testnet": "hardhat run scripts/deploy.cjs --network bscTestnet"
+  },
+  "devDependencies": {
+    "@fhevm/hardhat-plugin": "^0.13.0-1",
+    "@fhevm/sdk": "^0.13.9",
+    "@fhevm/solidity": "^0.14.9",
+    "@nomicfoundation/hardhat-ethers": "^3.1.4",
+    "chai": "^6.3.0",
+    "ethers": "^6.18.0",
+    "hardhat": "^2.30.0"
+  }
+}

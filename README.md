@@ -1,159 +1,54 @@
 # HushBid
 
-HushBid sells a single lot through a sealed-bid auction on BNB Smart Chain. Buyers send encrypted bids, the contract picks the highest one using [Zama FHE](https://docs.zama.ai/protocol), and the winner pays the amount they bid. Losing bids stay encrypted after the auction ends.
+HushBid sells a single lot through a sealed-bid auction on BNB Smart Chain. Buyers encrypt bids client-side with [Zama FHE](https://docs.zama.ai/protocol), the contract compares ciphertexts on-chain without decrypting them, and only the winner and winning price are ever decrypted. Losing bids remain encrypted after settlement.
 
-Demo: https://pplutocrat.github.io/hushbid/ (browser simulation and read-only testnet status, described below).
-
-BSC testnet contract: [0x2bBe4d46486D5227ec824683f8761c97485a6445](https://testnet.bscscan.com/address/0x2bBe4d46486D5227ec824683f8761c97485a6445) ([deployment transaction](https://testnet.bscscan.com/tx/0x17d7c70c223492845a37087adfe7c98c05f487ddad2b1bfdbdf02fb6331ebdd7), [source verified on Sourcify](https://repo.sourcify.dev/97/0x2bBe4d46486D5227ec824683f8761c97485a6445/)).
+- **Live Web App (BSC Testnet, Zama FHE):** https://pplutocrat.github.io/hushbid/
+- **Video Pitch (3 min, captioned):** https://github.com/pplutocrat/hushbid/releases/download/v0.2.0/hushbid-pitch-3min.mp4
+- **Active Open Auction (BSC Testnet, chain 97):** [0x2bBe4d46486D5227ec824683f8761c97485a6445](https://testnet.bscscan.com/address/0x2bBe4d46486D5227ec824683f8761c97485a6445) ([deploy tx](https://testnet.bscscan.com/tx/0x17d7c70c223492845a37087adfe7c98c05f487ddad2b1bfdbdf02fb6331ebdd7), [Sourcify verified](https://repo.sourcify.dev/97/0x2bBe4d46486D5227ec824683f8761c97485a6445/))
+- **Completed End-to-End Testnet Run:** [0x35710C07975815235733a42b3516337298a55540](https://testnet.bscscan.com/address/0x35710C07975815235733a42b3516337298a55540) (see verified tx log below)
 
 ## Why hide the bids
 
-Take a collector selling a pair of studio monitors. In an open onchain auction, every buyer can see the current price. A buyer who arrives near the end can bid a little more than everyone else, and the seller may get much less than that buyer was willing to pay. Repeated auctions make this worse: a buyer's past bids show competitors what that buyer will spend.
+In an open on-chain auction, every buyer sees the current top bid. Late snipers win by adding a small increment, and sellers capture less than buyers were willing to pay. Commit-reveal auctions hide bids until the reveal phase, but every bidder has to return for a second transaction, and once bids are revealed every losing amount becomes public.
 
-A commit-reveal auction hides bids until the reveal phase, but every bidder has to come back and reveal. Anyone who misses that phase loses the chance to win, and once the bids are revealed, every losing amount is public too.
+HushBid compares encrypted bids directly on-chain with Zama FHEVM. Bidders send one encrypted transaction and can leave. Only the winning address and winning price are marked publicly decryptable after the final tally batch.
 
-HushBid compares bids without decrypting them. Bidders send one encrypted transaction and can leave. Only the winning address and price are released for public decryption.
+## Auction flow
 
-## The auction
+1. **Deploy:** The seller deploys one `HushBid` contract per lot (inheriting `ZamaBscConfig`), setting the lot description, fixed bond, reserve price, bidding duration (min 60s), and max bidders (up to 64). New auctions can also be deployed directly from the web app.
+2. **Encrypted Bid:** Each bidder encrypts their `euint64` bid in wei using `@zama-fhe/sdk` and calls `bid(encBid, inputProof)`, locking the exact public `bond` on their first bid. Replacing a bid before the deadline costs 0 extra bond. Bids above the bond become encrypted `0` via `FHE.select` instead of reverting, so a revert cannot leak bid size.
+3. **Private Decrypt:** A bidder can call `myBid()` and privately decrypt their own ciphertext handle via Zama KMS using an EIP-712 permit. No one else has ACL access.
+4. **Close & Batched Tally:** After the deadline (or once all slots fill), anyone calls `closeBidding()` and then `tally(batch)`. Each batch compares ciphertexts with `FHE.gt` and `FHE.select` (ties go to the earlier bidder). Only the last batch calls `FHE.makePubliclyDecryptable` on `bestBid` and `bestBidder`.
+5. **KMS Proof Settlement:** Anyone fetches the public decryption proof from Zama's relayer (`decryptPublicValues`) and calls `settle(winner, price, abiEncodedClearValues, decryptionProof)`. The contract verifies the KMS signatures on-chain via `FHE.checkSignatures`.
+6. **Payouts:** The winner calls `refund()` to reclaim `bond - winningPrice`, losing bidders call `refund()` to reclaim their full `bond` (their bids stay encrypted), and the seller calls `sellerWithdraw()` to collect `winningPrice`. If no bid meets the reserve, the auction cancels and every bidder reclaims their full bond.
 
-1. The seller deploys one `HushBid` contract per lot. The constructor sets the lot description, the bond, the reserve price, the bidding duration and the maximum number of bidders (up to 64). The deployer is the seller.
-2. Each bidder encrypts a bid and calls `bid`, sending the bond with the first transaction. All bidders pay the same bond, so the transaction value says nothing about the bid. Before the deadline, a bidder can replace their bid without paying again. The replacement keeps their original position in the tie order.
-3. Anyone can call `closeBidding` after the deadline, or earlier if all bidder slots are filled.
-4. Anyone can call `tally` to process bids in batches.
-5. After the last batch, a client requests public decryption from Zama and passes the result and proof to `settle`.
-6. Bidders call `refund` to collect what remains of their bond. The seller calls `sellerWithdraw` to collect the winning price.
+## Verified End-to-End BSC Testnet Run
 
-For example, with a bond of 0.05 tBNB and a winning bid of 0.032 tBNB, the winner gets 0.018 tBNB back and the seller receives 0.032 tBNB. Every losing bidder gets all 0.05 tBNB back. If no bid reaches the reserve, `settle` cancels the auction and everyone can take their full bond back. The seller can also cancel with `cancel`, but only before the first bid.
+Executed on BSC Testnet (chain ID 97) against `https://relayer.testnet.zama.org` using `@zama-fhe/sdk@3.10.0` on contract `0x35710C07975815235733a42b3516337298a55540` (bond `0.00005 tBNB`, reserve `0.00001 tBNB`, encrypted bid `0.00003 tBNB`). Recorded in `deployments/bscTestnet-flow.json`.
 
-## How the encrypted comparison works
+| Step | Details | Transaction |
+| --- | --- | --- |
+| Deploy HushBid | 3,395,364 gas | [0x3a1e7e...4cda2](https://testnet.bscscan.com/tx/0x3a1e7e43f9d12472cc9b994b9223f7eae52f8257c6b6fd503f28891269a4cda2) |
+| Encrypted Bid | `0.00003 tBNB` (`euint64`) + `0.00005 tBNB` bond | [0x65cf73...166d2](https://testnet.bscscan.com/tx/0x65cf73f9200f8a936aa942558f7515510de655307f406356afba8bc871d166d2) |
+| Private Decrypt | `myBid()` handle `0x9fcadc...610500` -> `0.00003 tBNB` | Off-chain Zama KMS (EIP-712 permit) |
+| Close Bidding | Phase `Bidding -> Closed` (208,893 gas) | [0xdfd790...0790c](https://testnet.bscscan.com/tx/0xdfd790d0923c223199b28448cf55dc94f675736719dd72de5675af8a8220790c) |
+| Tally Batch | `tally(4)` + `makePubliclyDecryptable` (297,784 gas) | [0x47d143...be13d](https://testnet.bscscan.com/tx/0x47d143d702298d341d0df8e0f567bd71d79778df6beeab04148d6c8c9b1be13d) |
+| Public Decrypt & Settle | `FHE.checkSignatures` passed; settled at `0.00003 tBNB` | [0x2d7daa...6fad4](https://testnet.bscscan.com/tx/0x2d7daabf4ef5ce80aa884e410ec7ed0d40d9ed481a39c6f7cb50fca8d636fad4) |
+| Winner Refund | `0.00002 tBNB` returned (`bond - price`) | [0x7982ef...661c9](https://testnet.bscscan.com/tx/0x7982ef464f48e73cedc40d1cf91688b157489fc3bf9bc0ecc906fff79c9661c9) |
+| Seller Withdraw | `0.00003 tBNB` paid to seller | [0x255409...48d73](https://testnet.bscscan.com/tx/0x2554096ab5fdf9904181128b84b062abbd0ea7162a346a8a2f350f21a2148d73) |
 
-The client encrypts the bid as a 64-bit unsigned integer with the Zama SDK. The encrypted input comes with a proof that binds it to the contract and the bidder. `FHE.fromExternal` takes that input and produces an `euint64` handle stored by the contract.
-
-A bid larger than the bond is converted to an encrypted zero:
-
-```solidity
-b = FHE.select(FHE.le(b, bond), b, FHE.asEuint64(0));
-```
-
-The transaction still succeeds, so a revert does not reveal that the bid was too high. This also means the winner's bond always covers the price.
-
-When bidding closes, the contract sets the starting best bid to one wei below the reserve and the starting winner to the zero address. With a reserve of zero, the starting value is zero, and a winning bid must be above zero. Each tally step then runs:
-
-```solidity
-ebool higher = FHE.gt(bids[bidder], best);
-best = FHE.select(higher, bids[bidder], best);
-who = FHE.select(higher, FHE.asEaddress(bidder), who);
-```
-
-`higher` is an encrypted boolean. `FHE.select` chooses between the two encrypted values without exposing the choice. Because the comparison is strictly greater-than, the earlier bidder wins a tie. The loop count depends only on the public number of bidders, and each bid takes the same operations.
-
-At the end of every batch, the contract grants itself access to the new encrypted values. Only the batch that processes the final bidder calls `FHE.makePubliclyDecryptable` on the winner and winning price. `settle` checks the KMS proof against those two handles and checks that the supplied winner and price match the signed cleartexts.
-
-| Data | Who can read it |
-| --- | --- |
-| Lot, seller, bond, reserve, deadline | Everyone |
-| Bidder addresses, number of bids, replacement events | Everyone |
-| An individual bid | That bidder only. The contract can compute on it but cannot read its plaintext. |
-| Running best bid and bidder during tally | The contract, for computation only |
-| Final winner and winning price | Everyone, after the final tally batch |
-| Losing bids | Still only the bidders who made them |
-
-This hides bid amounts, not participation. If there is one bidder and that bidder wins, the final price necessarily reveals their bid.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    Seller[Seller] -->|Deploy one contract per lot| Auction
-    Client[Bidder and Zama SDK] -->|Encrypted bid, input proof, fixed tBNB bond| Auction
-    subgraph BSC[BNB Smart Chain testnet]
-        Auction[HushBid.sol]
-        ACL[Zama access control]
-        Verifier[Zama KMS verifier]
-    end
-    Auction -->|Grant and check permissions| ACL
-    Auction <-->|Compute comparisons on ciphertexts| Coprocessor[Zama coprocessors]
-    Auction -->|Handle of a bidder's own bid| Client
-    Client -->|Request own bid decryption| KMS[Zama key management]
-    Relayer[Any caller after final tally] -->|Read result handles| Auction
-    Relayer -->|Request public decryption| KMS
-    KMS -->|Clear winner, price and proof| Relayer
-    Relayer -->|settle| Auction
-    Auction -->|Verify decryption proof| Verifier
-    Auction -->|Withdrawals| Payouts[Seller and bidders]
-    Web[Static browser demo] -.->|Simulates auction rules locally| Visitor[Visitor]
-```
-
-## Run the tests
-
-Use Node.js 20 or later and Python 3 for the optional local web server.
+## Development
 
 ```bash
-npm ci
-npm test
-```
-
-The eight tests in `test/hushbid.test.cjs` run on Hardhat's in-process network with the mock FHE implementation. They cover the winning bid and payouts, access to individual bids, ties, failure to meet the reserve, bids above the bond, replacement bids, deadlines and batched tallying.
-
-To open the browser demo locally:
-
-```bash
-python3 -m http.server 8000 --directory web
-```
-
-Then visit http://localhost:8000. The page simulates the auction in the browser and displays sample bids encrypted with AES-GCM. A separate section reads the public state of the deployed auction from BSC testnet over a public RPC endpoint. The page does not connect to a wallet, send transactions or run FHE. The simulation still works if the RPC request fails. GitHub Pages publishes the contents of `web/` through `.github/workflows/pages.yml`.
-
-## Deploy to BSC testnet
-
-Create a dedicated testnet wallet if you do not already have `keys/deployer.json`:
-
-```bash
-mkdir -p keys
-chmod 700 keys
-node -e '
-const fs = require("fs");
-const { Wallet } = require("ethers");
-const w = Wallet.createRandom();
-fs.writeFileSync("keys/deployer.json", JSON.stringify({address: w.address, privateKey: w.privateKey}, null, 2), {mode: 0o600, flag: "wx"});
-console.log(w.address);
-'
-```
-
-The `keys/` directory is ignored by Git. Use this wallet for testnet only.
-
-Send free BSC testnet tBNB to the public address using one of the options in [BNB Chain's faucet guide](https://docs.bnbchain.org/bnb-smart-chain/developers/faucet). Then deploy:
-
-```bash
+npm install
+npm test                  # 8 Hardhat FHEVM tests on local mock network
+npm run build:web         # Builds frontend/ into web/ with Vite + @zama-fhe/sdk
 npm run deploy:bsc-testnet
+npm run flow:bsc-testnet  # Full end-to-end BSC testnet script
 ```
 
-This runs `hardhat run scripts/deploy.cjs --network bscTestnet`. The network uses chain ID 97. On BSC testnet, the config loads only Hardhat's ethers plugin because the installed Zama Hardhat plugin does not support initializing that network. The deployed contract itself selects Zama's BSC contracts in its constructor. The deployment account becomes the seller, and each successful deployment creates a new auction. The script writes the contract address and transaction hash to `deployments/bscTestnet.json`. The BSC testnet config sends transactions at 0.1 gwei.
+## Privacy model & limits
 
-The current deployment is recorded in [deployments/bscTestnet.json](deployments/bscTestnet.json). It was deployed in block 151421867 using 3,350,672 gas, which cost 0.0003350672 tBNB. The auction uses the default parameters. The deployer and seller is [0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6](https://testnet.bscscan.com/address/0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6). Bidding ends on January 6, 2027 at 03:31:44 UTC.
-
-The defaults are a 0.05 tBNB bond, a 0.005 tBNB reserve, seven days of bidding and 32 bidders. Override them with environment variables:
-
-```bash
-LOT="Signed test pressing, 1 of 20" BOND=0.05 RESERVE=0.005 \
-BIDDING_SECONDS=3600 MAX_BIDDERS=16 npm run deploy:bsc-testnet
-```
-
-Set `RPC_URL` to use another BSC testnet RPC endpoint. The script refuses to deploy to any chain other than 97.
-
-To interact with the deployed auction, use the ABI in `artifacts/contracts/HushBid.sol/HushBid.json` and the [Zama SDK](https://docs.zama.ai/protocol). For final settlement, decrypt the two handles returned by `encryptedResult()`, in order: winner first, then price. Pass the resulting ABI-encoded cleartexts and decryption proof to `settle`. The helper functions at the top of the test file show the same sequence on the local mock network.
-
-## Limits before mainnet
-
-The current contract holds native tBNB and pays out native tBNB. It does not integrate confidential stablecoins. Bids and bonds are 64-bit integers counted in wei, which limits the bond to less than 18.45 BNB. Delivering the lot is left to the seller after payment.
-
-HushBid has not been audited. Before using real funds, it needs an audit and a decision on whether to add a factory, confidential token payments and a fallback for wallets that cannot receive refunds.
-
-## Files
-
-- `contracts/HushBid.sol`: auction contract
-- `test/hushbid.test.cjs`: Hardhat tests
-- `scripts/deploy.cjs`: BSC testnet deployment
-- `web/index.html`: browser demo and read-only testnet status
-- `deployments/bscTestnet.json`: current BSC testnet deployment
-
-Built by type33dev for the [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon), Zama Confidential Onchain Finance track. See [SUBMISSION.md](SUBMISSION.md).
+- **Private:** Individual bid amounts (only the bidder can decrypt via `myBid()`) and all losing bids after settlement.
+- **Public:** Seller, lot description, bond, reserve, bidder addresses, and (after settlement) the winner and winning price.
+- **Limits:** Uses native tBNB bonds (not confidential ERC-20 tokens), caps at 64 bidders per contract, and is an unaudited hackathon prototype.

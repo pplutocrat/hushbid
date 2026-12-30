@@ -1,326 +1,184 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HushBid demo</title>
-<style>
-  body { margin: 0; background: #e9e6dc; color: #1d1f1c; font: 15px/1.45 "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
-  header { border-bottom: 3px solid #1d1f1c; padding-bottom: 12px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-  h1 { margin: 0; font-size: 30px; letter-spacing: -0.5px; }
-  h1 small { font-weight: normal; font-size: 15px; color: #55584f; margin-left: 8px; }
-  .phase { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: #1d1f1c; color: #e9e6dc; padding: 4px 9px; }
-  .cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; }
-  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
-  section { background: #f7f5ee; border: 1px solid #b9b5a6; padding: 16px 18px; margin-bottom: 18px; }
-  h2 { margin: 0 0 10px; font-size: 17px; }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
-  dt { color: #55584f; }
-  dd { margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
-  label { display: block; margin: 10px 0 3px; font-size: 13px; color: #3d403a; }
-  select, input { font: inherit; padding: 6px 8px; border: 1px solid #8d897a; background: #fff; width: 100%; box-sizing: border-box; }
-  button { font: inherit; margin: 12px 8px 0 0; padding: 7px 13px; border: 1px solid #1d1f1c; background: #d8a12b; cursor: pointer; }
-  button.plain { background: #f7f5ee; }
-  button:disabled { opacity: 0.45; cursor: default; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid #cfccbf; vertical-align: top; }
-  th { font-weight: 600; color: #3d403a; }
-  td.mono, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
-  .note { color: #55584f; font-size: 13.5px; }
-  #log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; margin: 0; max-height: 260px; overflow: auto; }
-  .result { font-size: 16px; margin: 6px 0 0; }
-  dd, #chainAddress { overflow-wrap: anywhere; }
-  a { color: #244c80; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HushBid | Sealed-Bid FHE Auctions on BNB Smart Chain</title>
+  <script type="module" crossorigin src="./assets/index-CM_c0fXU.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-0_5V3Ktw.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>HushBid <small>sealed-bid auction, demo ledger</small></h1>
-    <span class="phase" id="phase">Bidding</span>
-  </header>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <h1>HushBid</h1>
+        <p>First-price sealed-bid auctions on BNB Smart Chain Testnet using Zama FHE. Bids stay encrypted on-chain; only the winner and winning price are ever decrypted.</p>
+      </div>
+      <div class="wallet-box">
+        <div class="wallet-row">
+          <span id="net-pill" class="pill">Not connected</span>
+          <button id="btn-switch-net" class="btn small hidden">Switch to BSC Testnet</button>
+          <button id="btn-connect" class="btn primary">Connect Wallet</button>
+        </div>
+        <div id="acct-label" class="muted mono"></div>
+      </div>
+    </header>
 
-  <section id="chain">
-    <h2>Auction on BSC testnet</h2>
-    <p style="margin-top:0">Contract <a class="mono" id="chainAddress"></a></p>
-    <p class="note" id="chainStatus" aria-live="polite">Loading contract state...</p>
-    <dl id="chainData"></dl>
-    <button id="chainRefresh" class="plain">Refresh</button>
-    <p class="note">This section only reads public data from the chain. The auction below is a separate simulation in your browser.</p>
-  </section>
+    <nav class="tabs" role="tablist">
+      <button id="tab-live" class="tab-btn active" role="tab" aria-selected="true">Live BSC Testnet (Zama FHE)</button>
+      <button id="tab-sim" class="tab-btn" role="tab" aria-selected="false">Offline Simulation (No Wallet Fallback)</button>
+    </nav>
 
-  <div class="cols">
-    <div>
-      <section>
-        <h2>Lot</h2>
-        <dl>
-          <dt>Item</dt><dd>Demo lot: studio monitor pair</dd>
-          <dt>Bond</dt><dd>0.05 tBNB, same for every bidder</dd>
-          <dt>Reserve</dt><dd>0.005 tBNB</dd>
-          <dt>Rule</dt><dd>highest bid wins, pays its own bid</dd>
-        </dl>
-        <p class="note">This page runs the same rules as <span class="mono">contracts/HushBid.sol</span> in the browser. On chain the bid amounts are FHE ciphertexts; here each bid is sealed with AES-GCM and a SHA-256 commitment so you can see what an observer would see.</p>
+    <!-- LIVE TESTNET PANEL -->
+    <main id="panel-live">
+      <section class="card">
+        <h2>Select or Create a BSC Testnet Auction</h2>
+        <div class="preset-row">
+          <button id="preset-open" class="btn small active-preset">Active Open Auction (0x2bBe...6445)</button>
+          <button id="preset-settled" class="btn small">Completed Full-Flow Auction (0x3571...5540)</button>
+          <button id="btn-refresh" class="btn small">Refresh State</button>
+        </div>
+        <div class="field-row" style="margin-bottom:10px;">
+          <input id="contract-input" type="text" class="mono grow" placeholder="0x... HushBid contract on BSC Testnet (chain 97)" />
+          <button id="btn-load-contract" class="btn">Load Contract</button>
+        </div>
+        <details id="create-details">
+          <summary>Deploy a new HushBid auction from your wallet</summary>
+          <div class="grid-2" style="margin-top:12px;">
+            <label class="field">
+              Lot description
+              <input id="new-lot" type="text" value="Custom lot: studio headphones" />
+            </label>
+            <label class="field">
+              Bond (tBNB, also max valid bid)
+              <input id="new-bond" type="number" step="0.0001" min="0.00001" value="0.001" />
+            </label>
+            <label class="field">
+              Reserve price (tBNB)
+              <input id="new-reserve" type="number" step="0.0001" min="0" value="0.0002" />
+            </label>
+            <label class="field">
+              Bidding duration (seconds, min 60)
+              <input id="new-seconds" type="number" step="60" min="60" value="300" />
+            </label>
+            <label class="field">
+              Max bidders (1 to 64)
+              <input id="new-max" type="number" min="1" max="64" value="16" />
+            </label>
+          </div>
+          <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button id="btn-deploy" class="btn primary">Deploy HushBid Contract</button>
+            <span class="muted">Deploys HushBid.sol (ZamaBscConfig) on BSC Testnet (chain ID 97).</span>
+          </div>
+        </details>
       </section>
 
-      <section>
-        <h2>Place a bid</h2>
-        <label for="who">Bidder</label>
-        <select id="who">
-          <option>alice</option>
-          <option>bob</option>
-          <option>carol</option>
-          <option>dave</option>
-        </select>
-        <label for="amount">Bid in tBNB</label>
-        <input id="amount" type="number" step="0.001" min="0" value="0.020">
-        <button id="bidBtn">Seal and send bid</button>
-        <button id="closeBtn" class="plain">Close bidding</button>
-        <button id="tallyBtn" class="plain" disabled>Tally and settle</button>
-        <button id="resetBtn" class="plain">Reset</button>
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h2 style="margin:0;">On-Chain Auction State</h2>
+          <span id="phase-pill" class="pill">Loading...</span>
+        </div>
+        <div id="state-error" class="banner err hidden"></div>
+        <div class="kv" id="state-grid"></div>
+        <div id="contract-links" class="muted" style="margin-top:10px;"></div>
       </section>
 
-      <section>
-        <h2>Result</h2>
-        <p class="result" id="result">Bidding is open.</p>
-        <table id="payouts" hidden>
-          <thead><tr><th>Account</th><th>Gets back</th><th>Why</th></tr></thead>
-          <tbody></tbody>
+      <div class="grid-2">
+        <section class="card">
+          <h3>1. Place or Replace Encrypted Bid</h3>
+          <p class="muted">Encrypts your bid as an <span class="mono">euint64</span> in the browser with <span class="mono">@zama-fhe/sdk</span> and locks the public bond on your first bid. Bids above the bond become encrypted zero on-chain instead of reverting.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <input id="bid-amount" type="number" step="0.0001" min="0" placeholder="Bid in tBNB" class="grow" />
+            <button id="btn-bid" class="btn primary">Encrypt &amp; Bid</button>
+          </div>
+          <div id="bid-status" class="muted"></div>
+        </section>
+
+        <section class="card">
+          <h3>2. Decrypt My Own Bid</h3>
+          <p class="muted">Reads your ciphertext handle from <span class="mono">myBid()</span> and asks Zama KMS for a private decryption using an EIP-712 permit signed by your wallet. Only you can decrypt your bid.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <button id="btn-decrypt-mine" class="btn">Decrypt My Bid</button>
+          </div>
+          <div id="my-bid-out" class="muted"></div>
+        </section>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <h3>3. Close, Tally &amp; Settle (KMS Proof)</h3>
+          <p class="muted">Anyone can run these steps after bidding closes. <span class="mono">tally</span> compares ciphertexts with <span class="mono">FHE.gt</span> and <span class="mono">FHE.select</span>; <span class="mono">settle</span> verifies the KMS public decryption proof on-chain.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <button id="btn-close" class="btn">Close Bidding</button>
+            <input id="tally-batch" type="number" min="1" max="32" value="8" style="width:74px;" title="Batch size" />
+            <button id="btn-tally" class="btn">Tally Batch</button>
+            <button id="btn-settle" class="btn primary">Public Decrypt &amp; Settle</button>
+          </div>
+          <div id="settle-status" class="muted"></div>
+        </section>
+
+        <section class="card">
+          <h3>4. Withdraw &amp; Refunds</h3>
+          <p class="muted">After settlement, losing bidders reclaim their full bond, the winner reclaims <span class="mono">bond - winningPrice</span>, and the seller collects <span class="mono">winningPrice</span>.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <button id="btn-refund" class="btn">Claim Bidder Refund</button>
+            <button id="btn-seller-withdraw" class="btn">Seller Withdraw</button>
+          </div>
+          <div id="withdraw-status" class="muted"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h3>Activity Log</h3>
+        <div id="activity-log" class="log-box">Ready. Connect a wallet on BSC Testnet (chain 97) to send FHE transactions, or inspect the live contract state above.</div>
+      </section>
+
+      <section class="card">
+        <h2>Verified End-to-End BSC Testnet Run</h2>
+        <p class="muted">Executed on BSC Testnet (chain ID 97) using <span class="mono">@zama-fhe/sdk@3.10.0</span> against <span class="mono">https://relayer.testnet.zama.org</span> on contract <a class="mono" href="https://testnet.bscscan.com/address/0x35710C07975815235733a42b3516337298a55540" target="_blank" rel="noreferrer">0x35710C07975815235733a42b3516337298a55540</a> (bond 0.00005 tBNB, reserve 0.00001 tBNB, encrypted bid 0.00003 tBNB).</p>
+        <table class="tx-table">
+          <thead>
+            <tr><th>Step</th><th>Result</th><th>Transaction</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Deploy HushBid</td><td>3,395,364 gas</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x3a1e7e43f9d12472cc9b994b9223f7eae52f8257c6b6fd503f28891269a4cda2" target="_blank" rel="noreferrer">0x3a1e7e...4cda2</a></td></tr>
+            <tr><td>Encrypted Bid</td><td>0.00003 tBNB (euint64) + 0.00005 tBNB bond</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x65cf73f9200f8a936aa942558f7515510de655307f406356afba8bc871d166d2" target="_blank" rel="noreferrer">0x65cf73...166d2</a></td></tr>
+            <tr><td>Private Decrypt</td><td>myBid() handle decrypted to 0.00003 tBNB via KMS</td><td class="mono">0x9fcadc...610500 (off-chain KMS)</td></tr>
+            <tr><td>Close Bidding</td><td>Phase changed to Closed (208,893 gas)</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0xdfd790d0923c223199b28448cf55dc94f675736719dd72de5675af8a8220790c" target="_blank" rel="noreferrer">0xdfd790...0790c</a></td></tr>
+            <tr><td>Tally Batch</td><td>Encrypted max + makePubliclyDecryptable (297,784 gas)</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x47d143d702298d341d0df8e0f567bd71d79778df6beeab04148d6c8c9b1be13d" target="_blank" rel="noreferrer">0x47d143...be13d</a></td></tr>
+            <tr><td>Public Decrypt &amp; Settle</td><td>FHE.checkSignatures verified; winner settled at 0.00003 tBNB</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x2d7daabf4ef5ce80aa884e410ec7ed0d40d9ed481a39c6f7cb50fca8d636fad4" target="_blank" rel="noreferrer">0x2d7daa...6fad4</a></td></tr>
+            <tr><td>Winner Refund</td><td>0.00002 tBNB returned (bond - price)</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x7982ef464f48e73cedc40d1cf91688b157489fc3bf9bc0ecc906fff79c9661c9" target="_blank" rel="noreferrer">0x7982ef...661c9</a></td></tr>
+            <tr><td>Seller Withdraw</td><td>0.00003 tBNB paid to seller</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x2554096ab5fdf9904181128b84b062abbd0ea7162a346a8a2f350f21a2148d73" target="_blank" rel="noreferrer">0x255409...48d73</a></td></tr>
+          </tbody>
         </table>
       </section>
-    </div>
+    </main>
 
-    <div>
-      <section>
-        <h2>Public ledger</h2>
-        <table>
-          <thead><tr><th>Bidder</th><th>Bond</th><th>Sealed bid (what observers see)</th><th>Commitment</th></tr></thead>
-          <tbody id="ledger"><tr><td colspan="4" class="note">No bids yet.</td></tr></tbody>
-        </table>
+    <!-- OFFLINE SIMULATION FALLBACK -->
+    <main id="panel-sim" class="hidden">
+      <div class="banner warn">
+        <strong>Offline Simulation Fallback:</strong> This tab runs locally in your browser with AES-GCM sealed bids so anyone without a wallet or tBNB can walk through the HushBid auction rules. Switch to the <strong>Live BSC Testnet (Zama FHE)</strong> tab for real on-chain Zama FHE transactions.
+      </div>
+      <section class="card">
+        <h2>Local Auction Walkthrough (Bond 0.05 tBNB, Reserve 0.005 tBNB)</h2>
+        <p class="muted">Enter sealed bids for three bidders. Every bidder locks the same 0.05 tBNB bond. Bids above 0.05 tBNB are treated as zero. Ties go to the earlier bidder.</p>
+        <div class="sim-grid" id="sim-bidders"></div>
+        <div class="field-row" style="margin-top:12px;">
+          <button id="sim-run" class="btn primary">Close, Tally &amp; Settle (Simulated)</button>
+          <button id="sim-reset" class="btn">Reset Simulation</button>
+        </div>
+        <div id="sim-result" style="margin-top:14px;"></div>
       </section>
+    </main>
 
-      <section>
-        <h2>Log</h2>
-        <p id="log"></p>
-      </section>
-    </div>
+    <footer class="foot">
+      <span>HushBid | Zama FHEVM on BNB Smart Chain Testnet (chain 97)</span>
+      <span>
+        <a href="https://github.com/pplutocrat/hushbid" target="_blank" rel="noreferrer">GitHub Repo</a> |
+        <a href="https://testnet.bscscan.com/address/0x2bBe4d46486D5227ec824683f8761c97485a6445" target="_blank" rel="noreferrer">Open Contract</a> |
+        <a href="https://repo.sourcify.dev/97/0x2bBe4d46486D5227ec824683f8761c97485a6445/" target="_blank" rel="noreferrer">Sourcify</a>
+      </span>
+    </footer>
   </div>
-</div>
-
-<script>
-const BOND = 0.05;
-const RESERVE = 0.005;
-const te = new TextEncoder();
-
-let state;
-
-function fresh() {
-  state = { phase: "Bidding", bids: new Map(), order: [], result: null };
-  log("Auction opened. Bond " + BOND + " tBNB, reserve " + RESERVE + " tBNB.");
-  render();
-}
-
-function log(line) {
-  const el = document.getElementById("log");
-  el.textContent += line + "\n";
-  el.scrollTop = el.scrollHeight;
-}
-
-function hex(buf) {
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function seal(who, amount) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, te.encode(amount.toFixed(6)));
-  const commit = await crypto.subtle.digest("SHA-256", te.encode(who + "|" + amount.toFixed(6) + "|" + hex(salt)));
-  return { sealed: hex(iv) + hex(ct), commitment: hex(commit) };
-}
-
-async function placeBid() {
-  if (state.phase !== "Bidding") return log("Bidding is closed.");
-  const who = document.getElementById("who").value;
-  const amount = Number(document.getElementById("amount").value);
-  if (!(amount >= 0)) return log("Enter a bid.");
-  const replaced = state.bids.has(who);
-  if (!replaced && state.order.length >= 8) return log("All bidder slots are taken.");
-  const s = await seal(who, amount);
-  // Same rule as the contract: a bid above the bond counts as zero, without telling anyone.
-  const counted = amount > BOND ? 0 : amount;
-  state.bids.set(who, { amount, counted, ...s });
-  if (!replaced) state.order.push(who);
-  log(who + (replaced ? " replaced their bid." : " locked the bond and sent a sealed bid.") + " Stored: " + s.sealed.slice(0, 24) + "...");
-  render();
-}
-
-function closeBidding() {
-  if (state.phase !== "Bidding") return;
-  state.phase = "Closed";
-  log("Bidding closed with " + state.order.length + " bidder(s).");
-  render();
-}
-
-function tally() {
-  if (state.phase !== "Closed") return;
-  // Walk the bids in arrival order. Strictly greater keeps the earlier bidder on ties.
-  let best = RESERVE > 0 ? RESERVE - 0.000001 : 0;
-  let winner = null;
-  for (const who of state.order) {
-    const b = state.bids.get(who);
-    log("compare " + who + ": bid stays sealed, only the encrypted comparison is computed");
-    if (b.counted > best) { best = b.counted; winner = who; }
-  }
-  if (!winner) {
-    state.phase = "Cancelled";
-    state.result = { winner: null };
-    log("No bid reached the reserve. Auction cancelled, every bond goes back.");
-  } else {
-    state.phase = "Settled";
-    state.result = { winner, price: best };
-    log("Decrypted result: winner " + winner + ", price " + best.toFixed(3) + " tBNB. Losing bids stay sealed.");
-  }
-  render();
-}
-
-function render() {
-  document.getElementById("phase").textContent = state.phase;
-  document.getElementById("bidBtn").disabled = state.phase !== "Bidding";
-  document.getElementById("closeBtn").disabled = state.phase !== "Bidding";
-  document.getElementById("tallyBtn").disabled = state.phase !== "Closed";
-
-  const rows = state.order.map(who => {
-    const b = state.bids.get(who);
-    return "<tr><td>" + who + "</td><td>" + BOND.toFixed(3) + "</td><td class=mono>" + b.sealed.slice(0, 28) + "...</td><td class=mono>" + b.commitment.slice(0, 16) + "...</td></tr>";
-  });
-  document.getElementById("ledger").innerHTML = rows.length ? rows.join("") : "<tr><td colspan=4 class=note>No bids yet.</td></tr>";
-
-  const res = document.getElementById("result");
-  const table = document.getElementById("payouts");
-  const body = table.querySelector("tbody");
-  if (state.phase === "Bidding") res.textContent = "Bidding is open.";
-  if (state.phase === "Closed") res.textContent = "Bidding closed. Run the tally.";
-  if (state.phase === "Settled" || state.phase === "Cancelled") {
-    const w = state.result.winner;
-    res.textContent = w ? "Winner: " + w + " at " + state.result.price.toFixed(3) + " tBNB." : "Cancelled: reserve not met.";
-    body.innerHTML = state.order.map(who => {
-      if (!w) return "<tr><td>" + who + "</td><td>" + BOND.toFixed(3) + "</td><td>cancelled, full bond</td></tr>";
-      if (who === w) return "<tr><td>" + who + "</td><td>" + (BOND - state.result.price).toFixed(3) + "</td><td>bond minus winning price</td></tr>";
-      return "<tr><td>" + who + "</td><td>" + BOND.toFixed(3) + "</td><td>losing bid, full bond</td></tr>";
-    }).join("") + (w ? "<tr><td>seller</td><td>" + state.result.price.toFixed(3) + "</td><td>winning price</td></tr>" : "");
-    table.hidden = false;
-  } else {
-    table.hidden = true;
-  }
-}
-
-document.getElementById("bidBtn").onclick = placeBid;
-document.getElementById("closeBtn").onclick = closeBidding;
-document.getElementById("tallyBtn").onclick = tally;
-document.getElementById("resetBtn").onclick = () => { document.getElementById("log").textContent = ""; fresh(); };
-fresh();
-</script>
-<script>
-const deployment = {
-  address: "0x2bBe4d46486D5227ec824683f8761c97485a6445",
-  rpc: "https://bsc-testnet-dataseed.bnbchain.org",
-  explorer: "https://testnet.bscscan.com",
-  selectors: {"lot": "0x5a0908c0", "phase": "0xb1c9fe6e", "bond": "0x64c9ec6f", "reservePrice": "0xdb2e1eed", "bidderCount": "0x70d29c11", "maxBidders": "0xa097f3ac", "biddingEnds": "0x33eab89c", "winner": "0xdfbf53ae", "winningPrice": "0xc1f52604"}
-};
-
-(function () {
-  const status = document.getElementById("chainStatus");
-  const data = document.getElementById("chainData");
-  const refresh = document.getElementById("chainRefresh");
-  const link = document.getElementById("chainAddress");
-  link.textContent = deployment.address;
-  link.href = deployment.explorer + "/address/" + deployment.address;
-
-  function word(bytes, offset) {
-    if (offset < 0 || offset + 32 > bytes.length) throw new Error("Invalid contract response");
-    return BigInt("0x" + Array.from(bytes.slice(offset, offset + 32), b => b.toString(16).padStart(2, "0")).join(""));
-  }
-
-  function decodeString(bytes) {
-    const offset = Number(word(bytes, 0));
-    const length = Number(word(bytes, offset));
-    if (offset + 32 + length > bytes.length) throw new Error("Invalid contract response");
-    return new TextDecoder().decode(bytes.slice(offset + 32, offset + 32 + length));
-  }
-
-  function amount(wei) {
-    const unit = 10n ** 18n;
-    const fraction = (wei % unit).toString().padStart(18, "0").replace(/0+$/, "");
-    return (wei / unit).toString() + (fraction ? "." + fraction : "") + " tBNB";
-  }
-
-  async function load() {
-    refresh.disabled = true;
-    status.hidden = false;
-    status.textContent = "Loading contract state...";
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    try {
-      const names = Object.keys(deployment.selectors);
-      const requests = names.map((name, i) => ({
-        jsonrpc: "2.0", id: i, method: "eth_call",
-        params: [{to: deployment.address, data: deployment.selectors[name]}, "latest"]
-      }));
-      const response = await fetch(deployment.rpc, {
-        method: "POST",
-        headers: {"content-type": "application/json"},
-        body: JSON.stringify(requests),
-        signal: controller.signal
-      });
-      if (!response.ok) throw new Error("RPC returned " + response.status);
-      const replies = await response.json();
-      if (!Array.isArray(replies)) throw new Error("Invalid RPC response");
-      const bytes = {};
-      names.forEach((name, i) => {
-        const reply = replies.find(item => item.id === i);
-        if (!reply || reply.error || typeof reply.result !== "string" || !/^0x([0-9a-fA-F]{2})+$/.test(reply.result)) {
-          throw new Error("Could not read " + name);
-        }
-        bytes[name] = Uint8Array.from(reply.result.slice(2).match(/../g), h => parseInt(h, 16));
-      });
-      const value = name => word(bytes[name], 0);
-      const phase = Number(value("phase"));
-      const rows = [
-        ["Item", decodeString(bytes.lot)],
-        ["Phase", ["Bidding", "Closed", "Settled", "Cancelled"][phase] || "Unknown"],
-        ["Bond", amount(value("bond"))],
-        ["Reserve", amount(value("reservePrice"))],
-        ["Bidders", value("bidderCount") + " of " + value("maxBidders")],
-        ["Bidding ends", new Date(Number(value("biddingEnds")) * 1000).toLocaleString()]
-      ];
-      if (phase === 2) {
-        rows.push(["Winner", "0x" + value("winner").toString(16).padStart(40, "0")]);
-        rows.push(["Winning price", amount(value("winningPrice"))]);
-      }
-      data.replaceChildren();
-      for (const [label, text] of rows) {
-        const dt = document.createElement("dt");
-        const dd = document.createElement("dd");
-        dt.textContent = label;
-        dd.textContent = text;
-        data.append(dt, dd);
-      }
-      status.textContent = "";
-      status.hidden = true;
-    } catch (e) {
-      data.replaceChildren();
-      status.hidden = false;
-      status.textContent = "Could not read the contract from BSC testnet. Try refreshing or open the contract on BscScan.";
-    } finally {
-      clearTimeout(timeout);
-      refresh.disabled = false;
-    }
-  }
-  refresh.onclick = load;
-  load();
-})();
-
-</script>
 </body>
 </html>

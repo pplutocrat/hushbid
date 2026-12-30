@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HushBid | Sealed-Bid FHE Auctions on BNB Smart Chain</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <h1>HushBid</h1>
+        <p>First-price sealed-bid auctions on BNB Smart Chain Testnet using Zama FHE. Bids stay encrypted on-chain; only the winner and winning price are ever decrypted.</p>
+      </div>
+      <div class="wallet-box">
+        <div class="wallet-row">
+          <span id="net-pill" class="pill">Not connected</span>
+          <button id="btn-switch-net" class="btn small hidden">Switch to BSC Testnet</button>
+          <button id="btn-connect" class="btn primary">Connect Wallet</button>
+        </div>
+        <div id="acct-label" class="muted mono"></div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button id="tab-live" class="tab-btn active" role="tab" aria-selected="true">Live BSC Testnet (Zama FHE)</button>
+      <button id="tab-sim" class="tab-btn" role="tab" aria-selected="false">Offline Simulation (No Wallet Fallback)</button>
+    </nav>
+
+    <!-- LIVE TESTNET PANEL -->
+    <main id="panel-live">
+      <section class="card">
+        <h2>Select or Create a BSC Testnet Auction</h2>
+        <div class="preset-row">
+          <button id="preset-open" class="btn small active-preset">Active Open Auction (0x2bBe...6445)</button>
+          <button id="preset-settled" class="btn small">Completed Full-Flow Auction (0x3571...5540)</button>
+          <button id="btn-refresh" class="btn small">Refresh State</button>
+        </div>
+        <div class="field-row" style="margin-bottom:10px;">
+          <input id="contract-input" type="text" class="mono grow" placeholder="0x... HushBid contract on BSC Testnet (chain 97)" />
+          <button id="btn-load-contract" class="btn">Load Contract</button>
+        </div>
+        <details id="create-details">
+          <summary>Deploy a new HushBid auction from your wallet</summary>
+          <div class="grid-2" style="margin-top:12px;">
+            <label class="field">
+              Lot description
+              <input id="new-lot" type="text" value="Custom lot: studio headphones" />
+            </label>
+            <label class="field">
+              Bond (tBNB, also max valid bid)
+              <input id="new-bond" type="number" step="0.0001" min="0.00001" value="0.001" />
+            </label>
+            <label class="field">
+              Reserve price (tBNB)
+              <input id="new-reserve" type="number" step="0.0001" min="0" value="0.0002" />
+            </label>
+            <label class="field">
+              Bidding duration (seconds, min 60)
+              <input id="new-seconds" type="number" step="60" min="60" value="300" />
+            </label>
+            <label class="field">
+              Max bidders (1 to 64)
+              <input id="new-max" type="number" min="1" max="64" value="16" />
+            </label>
+          </div>
+          <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button id="btn-deploy" class="btn primary">Deploy HushBid Contract</button>
+            <span class="muted">Deploys HushBid.sol (ZamaBscConfig) on BSC Testnet (chain ID 97).</span>
+          </div>
+        </details>
+      </section>
+
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h2 style="margin:0;">On-Chain Auction State</h2>
+          <span id="phase-pill" class="pill">Loading...</span>
+        </div>
+        <div id="state-error" class="banner err hidden"></div>
+        <div class="kv" id="state-grid"></div>
+        <div id="contract-links" class="muted" style="margin-top:10px;"></div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h3>1. Place or Replace Encrypted Bid</h3>
+          <p class="muted">Encrypts your bid as an <span class="mono">euint64</span> in the browser with <span class="mono">@zama-fhe/sdk</span> and locks the public bond on your first bid. Bids above the bond become encrypted zero on-chain instead of reverting.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <input id="bid-amount" type="number" step="0.0001" min="0" placeholder="Bid in tBNB" class="grow" />
+            <button id="btn-bid" class="btn primary">Encrypt &amp; Bid</button>
+          </div>
+          <div id="bid-status" class="muted"></div>
+        </section>
+
+        <section class="card">
+          <h3>2. Decrypt My Own Bid</h3>
+          <p class="muted">Reads your ciphertext handle from <span class="mono">myBid()</span> and asks Zama KMS for a private decryption using an EIP-712 permit signed by your wallet. Only you can decrypt your bid.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <button id="btn-decrypt-mine" class="btn">Decrypt My Bid</button>
+          </div>
+          <div id="my-bid-out" class="muted"></div>
+        </section>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <h3>3. Close, Tally &amp; Settle (KMS Proof)</h3>
+          <p class="muted">Anyone can run these steps after bidding closes. <span class="mono">tally</span> compares ciphertexts with <span class="mono">FHE.gt</span> and <span class="mono">FHE.select</span>; <span class="mono">settle</span> verifies the KMS public decryption proof on-chain.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <button id="btn-close" class="btn">Close Bidding</button>
+            <input id="tally-batch" type="number" min="1" max="32" value="8" style="width:74px;" title="Batch size" />
+            <button id="btn-tally" class="btn">Tally Batch</button>
+            <button id="btn-settle" class="btn primary">Public Decrypt &amp; Settle</button>
+          </div>
+          <div id="settle-status" class="muted"></div>
+        </section>
+
+        <section class="card">
+          <h3>4. Withdraw &amp; Refunds</h3>
+          <p class="muted">After settlement, losing bidders reclaim their full bond, the winner reclaims <span class="mono">bond - winningPrice</span>, and the seller collects <span class="mono">winningPrice</span>.</p>
+          <div class="field-row" style="margin:10px 0;">
+            <button id="btn-refund" class="btn">Claim Bidder Refund</button>
+            <button id="btn-seller-withdraw" class="btn">Seller Withdraw</button>
+          </div>
+          <div id="withdraw-status" class="muted"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h3>Activity Log</h3>
+        <div id="activity-log" class="log-box">Ready. Connect a wallet on BSC Testnet (chain 97) to send FHE transactions, or inspect the live contract state above.</div>
+      </section>
+
+      <section class="card">
+        <h2>Verified End-to-End BSC Testnet Run</h2>
+        <p class="muted">Executed on BSC Testnet (chain ID 97) using <span class="mono">@zama-fhe/sdk@3.10.0</span> against <span class="mono">https://relayer.testnet.zama.org</span> on contract <a class="mono" href="https://testnet.bscscan.com/address/0x35710C07975815235733a42b3516337298a55540" target="_blank" rel="noreferrer">0x35710C07975815235733a42b3516337298a55540</a> (bond 0.00005 tBNB, reserve 0.00001 tBNB, encrypted bid 0.00003 tBNB).</p>
+        <table class="tx-table">
+          <thead>
+            <tr><th>Step</th><th>Result</th><th>Transaction</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Deploy HushBid</td><td>3,395,364 gas</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x3a1e7e43f9d12472cc9b994b9223f7eae52f8257c6b6fd503f28891269a4cda2" target="_blank" rel="noreferrer">0x3a1e7e...4cda2</a></td></tr>
+            <tr><td>Encrypted Bid</td><td>0.00003 tBNB (euint64) + 0.00005 tBNB bond</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x65cf73f9200f8a936aa942558f7515510de655307f406356afba8bc871d166d2" target="_blank" rel="noreferrer">0x65cf73...166d2</a></td></tr>
+            <tr><td>Private Decrypt</td><td>myBid() handle decrypted to 0.00003 tBNB via KMS</td><td class="mono">0x9fcadc...610500 (off-chain KMS)</td></tr>
+            <tr><td>Close Bidding</td><td>Phase changed to Closed (208,893 gas)</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0xdfd790d0923c223199b28448cf55dc94f675736719dd72de5675af8a8220790c" target="_blank" rel="noreferrer">0xdfd790...0790c</a></td></tr>
+            <tr><td>Tally Batch</td><td>Encrypted max + makePubliclyDecryptable (297,784 gas)</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x47d143d702298d341d0df8e0f567bd71d79778df6beeab04148d6c8c9b1be13d" target="_blank" rel="noreferrer">0x47d143...be13d</a></td></tr>
+            <tr><td>Public Decrypt &amp; Settle</td><td>FHE.checkSignatures verified; winner settled at 0.00003 tBNB</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x2d7daabf4ef5ce80aa884e410ec7ed0d40d9ed481a39c6f7cb50fca8d636fad4" target="_blank" rel="noreferrer">0x2d7daa...6fad4</a></td></tr>
+            <tr><td>Winner Refund</td><td>0.00002 tBNB returned (bond - price)</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x7982ef464f48e73cedc40d1cf91688b157489fc3bf9bc0ecc906fff79c9661c9" target="_blank" rel="noreferrer">0x7982ef...661c9</a></td></tr>
+            <tr><td>Seller Withdraw</td><td>0.00003 tBNB paid to seller</td><td><a class="mono" href="https://testnet.bscscan.com/tx/0x2554096ab5fdf9904181128b84b062abbd0ea7162a346a8a2f350f21a2148d73" target="_blank" rel="noreferrer">0x255409...48d73</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- OFFLINE SIMULATION FALLBACK -->
+    <main id="panel-sim" class="hidden">
+      <div class="banner warn">
+        <strong>Offline Simulation Fallback:</strong> This tab runs locally in your browser with AES-GCM sealed bids so anyone without a wallet or tBNB can walk through the HushBid auction rules. Switch to the <strong>Live BSC Testnet (Zama FHE)</strong> tab for real on-chain Zama FHE transactions.
+      </div>
+      <section class="card">
+        <h2>Local Auction Walkthrough (Bond 0.05 tBNB, Reserve 0.005 tBNB)</h2>
+        <p class="muted">Enter sealed bids for three bidders. Every bidder locks the same 0.05 tBNB bond. Bids above 0.05 tBNB are treated as zero. Ties go to the earlier bidder.</p>
+        <div class="sim-grid" id="sim-bidders"></div>
+        <div class="field-row" style="margin-top:12px;">
+          <button id="sim-run" class="btn primary">Close, Tally &amp; Settle (Simulated)</button>
+          <button id="sim-reset" class="btn">Reset Simulation</button>
+        </div>
+        <div id="sim-result" style="margin-top:14px;"></div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>HushBid | Zama FHEVM on BNB Smart Chain Testnet (chain 97)</span>
+      <span>
+        <a href="https://github.com/pplutocrat/hushbid" target="_blank" rel="noreferrer">GitHub Repo</a> |
+        <a href="https://testnet.bscscan.com/address/0x2bBe4d46486D5227ec824683f8761c97485a6445" target="_blank" rel="noreferrer">Open Contract</a> |
+        <a href="https://repo.sourcify.dev/97/0x2bBe4d46486D5227ec824683f8761c97485a6445/" target="_blank" rel="noreferrer">Sourcify</a>
+      </span>
+    </footer>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

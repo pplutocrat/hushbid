@@ -1,0 +1,56 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "address": "0x35710C07975815235733a42b3516337298a55540",
+  "deployer": "0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6",
+  "lot": "Live FHE testnet lot: vintage ribbon mic",
+  "bond": "50000000000000",
+  "reserve": "10000000000000",
+  "bidValue": "30000000000000",
+  "biddingEnds": 1798653075,
+  "maxBidders": 4,
+  "txs": {
+    "deploy": {
+      "hash": "0x3a1e7e43f9d12472cc9b994b9223f7eae52f8257c6b6fd503f28891269a4cda2",
+      "gasUsed": "3395364",
+      "blockNumber": 151536107
+    },
+    "bid": {
+      "hash": "0x65cf73f9200f8a936aa942558f7515510de655307f406356afba8bc871d166d2",
+      "gasUsed": "442825",
+      "blockNumber": 151536140
+    },
+    "closeBidding": {
+      "hash": "0xdfd790d0923c223199b28448cf55dc94f675736719dd72de5675af8a8220790c",
+      "gasUsed": "208893",
+      "blockNumber": 151536321
+    },
+    "tally": {
+      "hash": "0x47d143d702298d341d0df8e0f567bd71d79778df6beeab04148d6c8c9b1be13d",
+      "gasUsed": "297784",
+      "blockNumber": 151536335
+    },
+    "settle": {
+      "hash": "0x2d7daabf4ef5ce80aa884e410ec7ed0d40d9ed481a39c6f7cb50fca8d636fad4",
+      "gasUsed": "399194",
+      "blockNumber": 151536375
+    },
+    "refund": {
+      "hash": "0x7982ef464f48e73cedc40d1cf91688b157489fc3bf9bc0ecc906fff79c9661c9",
+      "gasUsed": "59772",
+      "blockNumber": 151536388
+    },
+    "sellerWithdraw": {
+      "hash": "0x2554096ab5fdf9904181128b84b062abbd0ea7162a346a8a2f350f21a2148d73",
+      "gasUsed": "56689",
+      "blockNumber": 151536401
+    }
+  },
+  "myBidHandle": "0x9fcadcb244122d463a7e624e97a03a95f3a29bbc4cff00000000000000610500",
+  "privateDecryptVerified": true,
+  "privateDecryptedWei": "30000000000000",
+  "winner": "0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6",
+  "winningPrice": "30000000000000",
+  "finishedAt": "2026-12-30T17:52:32.858Z",
+  "remainingBalanceBNB": "0.0001788807"
+}

@@ -30,6 +30,8 @@
   .note { color: #55584f; font-size: 13.5px; }
   #log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; margin: 0; max-height: 260px; overflow: auto; }
   .result { font-size: 16px; margin: 6px 0 0; }
+  dd, #chainAddress { overflow-wrap: anywhere; }
+  a { color: #244c80; }
 </style>
 </head>
 <body>
@@ -38,6 +40,15 @@
     <h1>HushBid <small>sealed-bid auction, demo ledger</small></h1>
     <span class="phase" id="phase">Bidding</span>
   </header>
+
+  <section id="chain">
+    <h2>Auction on BSC testnet</h2>
+    <p style="margin-top:0">Contract <a class="mono" id="chainAddress"></a></p>
+    <p class="note" id="chainStatus" aria-live="polite">Loading contract state...</p>
+    <dl id="chainData"></dl>
+    <button id="chainRefresh" class="plain">Refresh</button>
+    <p class="note">This section only reads public data from the chain. The auction below is a separate simulation in your browser.</p>
+  </section>
 
   <div class="cols">
     <div>
@@ -209,6 +220,107 @@ document.getElementById("closeBtn").onclick = closeBidding;
 document.getElementById("tallyBtn").onclick = tally;
 document.getElementById("resetBtn").onclick = () => { document.getElementById("log").textContent = ""; fresh(); };
 fresh();
+</script>
+<script>
+const deployment = {
+  address: "0x2bBe4d46486D5227ec824683f8761c97485a6445",
+  rpc: "https://bsc-testnet-dataseed.bnbchain.org",
+  explorer: "https://testnet.bscscan.com",
+  selectors: {"lot": "0x5a0908c0", "phase": "0xb1c9fe6e", "bond": "0x64c9ec6f", "reservePrice": "0xdb2e1eed", "bidderCount": "0x70d29c11", "maxBidders": "0xa097f3ac", "biddingEnds": "0x33eab89c", "winner": "0xdfbf53ae", "winningPrice": "0xc1f52604"}
+};
+
+(function () {
+  const status = document.getElementById("chainStatus");
+  const data = document.getElementById("chainData");
+  const refresh = document.getElementById("chainRefresh");
+  const link = document.getElementById("chainAddress");
+  link.textContent = deployment.address;
+  link.href = deployment.explorer + "/address/" + deployment.address;
+
+  function word(bytes, offset) {
+    if (offset < 0 || offset + 32 > bytes.length) throw new Error("Invalid contract response");
+    return BigInt("0x" + Array.from(bytes.slice(offset, offset + 32), b => b.toString(16).padStart(2, "0")).join(""));
+  }
+
+  function decodeString(bytes) {
+    const offset = Number(word(bytes, 0));
+    const length = Number(word(bytes, offset));
+    if (offset + 32 + length > bytes.length) throw new Error("Invalid contract response");
+    return new TextDecoder().decode(bytes.slice(offset + 32, offset + 32 + length));
+  }
+
+  function amount(wei) {
+    const unit = 10n ** 18n;
+    const fraction = (wei % unit).toString().padStart(18, "0").replace(/0+$/, "");
+    return (wei / unit).toString() + (fraction ? "." + fraction : "") + " tBNB";
+  }
+
+  async function load() {
+    refresh.disabled = true;
+    status.hidden = false;
+    status.textContent = "Loading contract state...";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const names = Object.keys(deployment.selectors);
+      const requests = names.map((name, i) => ({
+        jsonrpc: "2.0", id: i, method: "eth_call",
+        params: [{to: deployment.address, data: deployment.selectors[name]}, "latest"]
+      }));
+      const response = await fetch(deployment.rpc, {
+        method: "POST",
+        headers: {"content-type": "application/json"},
+        body: JSON.stringify(requests),
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error("RPC returned " + response.status);
+      const replies = await response.json();
+      if (!Array.isArray(replies)) throw new Error("Invalid RPC response");
+      const bytes = {};
+      names.forEach((name, i) => {
+        const reply = replies.find(item => item.id === i);
+        if (!reply || reply.error || typeof reply.result !== "string" || !/^0x([0-9a-fA-F]{2})+$/.test(reply.result)) {
+          throw new Error("Could not read " + name);
+        }
+        bytes[name] = Uint8Array.from(reply.result.slice(2).match(/../g), h => parseInt(h, 16));
+      });
+      const value = name => word(bytes[name], 0);
+      const phase = Number(value("phase"));
+      const rows = [
+        ["Item", decodeString(bytes.lot)],
+        ["Phase", ["Bidding", "Closed", "Settled", "Cancelled"][phase] || "Unknown"],
+        ["Bond", amount(value("bond"))],
+        ["Reserve", amount(value("reservePrice"))],
+        ["Bidders", value("bidderCount") + " of " + value("maxBidders")],
+        ["Bidding ends", new Date(Number(value("biddingEnds")) * 1000).toLocaleString()]
+      ];
+      if (phase === 2) {
+        rows.push(["Winner", "0x" + value("winner").toString(16).padStart(40, "0")]);
+        rows.push(["Winning price", amount(value("winningPrice"))]);
+      }
+      data.replaceChildren();
+      for (const [label, text] of rows) {
+        const dt = document.createElement("dt");
+        const dd = document.createElement("dd");
+        dt.textContent = label;
+        dd.textContent = text;
+        data.append(dt, dd);
+      }
+      status.textContent = "";
+      status.hidden = true;
+    } catch (e) {
+      data.replaceChildren();
+      status.hidden = false;
+      status.textContent = "Could not read the contract from BSC testnet. Try refreshing or open the contract on BscScan.";
+    } finally {
+      clearTimeout(timeout);
+      refresh.disabled = false;
+    }
+  }
+  refresh.onclick = load;
+  load();
+})();
+
 </script>
 </body>
 </html>

@@ -2,7 +2,9 @@
 
 HushBid sells a single lot through a sealed-bid auction on BNB Smart Chain. Buyers send encrypted bids, the contract picks the highest one using [Zama FHE](https://docs.zama.ai/protocol), and the winner pays the amount they bid. Losing bids stay encrypted after the auction ends.
 
-Demo: https://pplutocrat.github.io/hushbid/ (browser simulation, described below).
+Demo: https://pplutocrat.github.io/hushbid/ (browser simulation and read-only testnet status, described below).
+
+BSC testnet contract: [0x2bBe4d46486D5227ec824683f8761c97485a6445](https://testnet.bscscan.com/address/0x2bBe4d46486D5227ec824683f8761c97485a6445) ([deployment transaction](https://testnet.bscscan.com/tx/0x17d7c70c223492845a37087adfe7c98c05f487ddad2b1bfdbdf02fb6331ebdd7), [source verified on Sourcify](https://repo.sourcify.dev/97/0x2bBe4d46486D5227ec824683f8761c97485a6445/)).
 
 ## Why hide the bids
 
@@ -99,7 +101,7 @@ To open the browser demo locally:
 python3 -m http.server 8000 --directory web
 ```
 
-Then visit http://localhost:8000. The page simulates the auction in the browser and displays sample bids encrypted with AES-GCM. It does not connect to a wallet or run FHE, and it does not need the contracts to be running. GitHub Pages publishes the contents of `web/` through `.github/workflows/pages.yml`.
+Then visit http://localhost:8000. The page simulates the auction in the browser and displays sample bids encrypted with AES-GCM. A separate section reads the public state of the deployed auction from BSC testnet over a public RPC endpoint. The page does not connect to a wallet, send transactions or run FHE. The simulation still works if the RPC request fails. GitHub Pages publishes the contents of `web/` through `.github/workflows/pages.yml`.
 
 ## Deploy to BSC testnet
 
@@ -125,7 +127,9 @@ Send free BSC testnet tBNB to the public address using one of the options in [BN
 npm run deploy:bsc-testnet
 ```
 
-This runs `hardhat run scripts/deploy.cjs --network bscTestnet`. The network uses chain ID 97. On BSC testnet, the config loads only Hardhat's ethers plugin because the installed Zama Hardhat plugin does not support initializing that network. The deployed contract itself selects Zama's BSC contracts in its constructor. The deployment account becomes the seller, and each successful deployment creates a new auction. The script writes the contract address and transaction hash to `deployments/bscTestnet.json`. There is no testnet deployment recorded in this repository yet.
+This runs `hardhat run scripts/deploy.cjs --network bscTestnet`. The network uses chain ID 97. On BSC testnet, the config loads only Hardhat's ethers plugin because the installed Zama Hardhat plugin does not support initializing that network. The deployed contract itself selects Zama's BSC contracts in its constructor. The deployment account becomes the seller, and each successful deployment creates a new auction. The script writes the contract address and transaction hash to `deployments/bscTestnet.json`. The BSC testnet config sends transactions at 0.1 gwei.
+
+The current deployment is recorded in [deployments/bscTestnet.json](deployments/bscTestnet.json). It was deployed in block 151421867 using 3,350,672 gas, which cost 0.0003350672 tBNB. The auction uses the default parameters. The deployer and seller is [0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6](https://testnet.bscscan.com/address/0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6). Bidding ends on January 6, 2027 at 03:31:44 UTC.
 
 The defaults are a 0.05 tBNB bond, a 0.005 tBNB reserve, seven days of bidding and 32 bidders. Override them with environment variables:
 
@@ -149,6 +153,7 @@ HushBid has not been audited. Before using real funds, it needs an audit and a d
 - `contracts/HushBid.sol`: auction contract
 - `test/hushbid.test.cjs`: Hardhat tests
 - `scripts/deploy.cjs`: BSC testnet deployment
-- `web/index.html`: standalone browser demo
+- `web/index.html`: browser demo and read-only testnet status
+- `deployments/bscTestnet.json`: current BSC testnet deployment
 
 Built by type33dev for the [BNB Privacy Hackathon](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon), Zama Confidential Onchain Finance track. See [SUBMISSION.md](SUBMISSION.md).

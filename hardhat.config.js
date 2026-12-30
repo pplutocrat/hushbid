@@ -47,6 +47,7 @@ module.exports = {
     bscTestnet: {
       url: process.env.RPC_URL || "https://bsc-testnet-dataseed.bnbchain.org",
       chainId: 97,
+      gasPrice: 100000000, // 0.1 gwei
       accounts: deployerAccounts(),
     },
   },

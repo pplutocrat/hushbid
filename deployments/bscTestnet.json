@@ -1,0 +1,15 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "address": "0x2bBe4d46486D5227ec824683f8761c97485a6445",
+  "deployer": "0x0C668A1d6200D916C470290C3F87Ab56dAaD3fF6",
+  "deployTx": "0x17d7c70c223492845a37087adfe7c98c05f487ddad2b1bfdbdf02fb6331ebdd7",
+  "lot": "Demo lot: studio monitor pair",
+  "bond": "50000000000000000",
+  "reserve": "5000000000000000",
+  "biddingSeconds": 604800,
+  "maxBidders": 32,
+  "blockNumber": 151421867,
+  "gasUsed": "3350672",
+  "gasPrice": "100000000"
+}
